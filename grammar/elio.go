@@ -197,10 +197,14 @@ func ElioGrammar() *grammargen.Grammar {
 
 	g.Define("identifier", grammargen.Token(grammargen.Pat(`[A-Za-z_][A-Za-z0-9_]*`)))
 	g.Define("number", grammargen.Token(grammargen.Pat(`[0-9]+(\.[0-9]+)?[uif]?`)))
+	g.Define("comment", grammargen.Token(grammargen.Choice(
+		grammargen.Pat(`//[^\r\n]*`),
+		grammargen.Pat(`/\*[^*]*\*+([^/*][^*]*\*+)*/`),
+	)))
 
 	g.SetWord("identifier")
 	g.SetSupertypes("expression", "postfix_expression", "primary_expression")
-	g.SetExtras(grammargen.Pat(`\s`), grammargen.Pat(`//[^\n]*`))
+	g.SetExtras(grammargen.Pat(`\s`), sym("comment"))
 
 	return g
 }

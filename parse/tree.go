@@ -70,6 +70,16 @@ func (w *treeWalker) span(n *gts.Node) ir.Span {
 	return ir.Span{Line: line, Col: col}
 }
 
+func firstSyntaxChild(n *gts.Node) *gts.Node {
+	for i := 0; i < n.NamedChildCount(); i++ {
+		child := n.NamedChild(i)
+		if !child.IsExtra() {
+			return child
+		}
+	}
+	return nil
+}
+
 func (w *treeWalker) structDecl(n *gts.Node) (ir.Struct, error) {
 	s := ir.Struct{Name: w.Text(w.Field(n, "name"))}
 	for i := 0; i < n.NamedChildCount(); i++ {
@@ -134,7 +144,7 @@ func (w *treeWalker) typeOf(n *gts.Node) (ir.Type, error) {
 	switch w.Type(n) {
 	case "type":
 		// `type` is a plain (non-supertype) rule wrapping the concrete node.
-		return w.typeOf(n.NamedChild(0))
+		return w.typeOf(firstSyntaxChild(n))
 	case "array_type":
 		elem, err := w.typeOf(w.Field(n, "elem"))
 		if err != nil {
@@ -223,7 +233,7 @@ func (w *treeWalker) kernel(n *gts.Node) (ir.Kernel, error) {
 			}
 			k.Shared = append(k.Shared, ir.Shared{Name: w.Text(w.Field(c, "name")), Type: t})
 		case "statement":
-			st, err := w.stmt(c.NamedChild(0))
+			st, err := w.stmt(firstSyntaxChild(c))
 			if err != nil {
 				return ir.Kernel{}, err
 			}
@@ -248,7 +258,7 @@ func (w *treeWalker) block(n *gts.Node) ([]ir.Stmt, error) {
 			}
 			continue
 		}
-		st, err := w.stmt(c.NamedChild(0))
+		st, err := w.stmt(firstSyntaxChild(c))
 		if err != nil {
 			return nil, err
 		}
@@ -276,7 +286,7 @@ func (w *treeWalker) stmt(n *gts.Node) (ir.Stmt, error) {
 		}
 		return ir.Let{Name: w.Text(w.Field(n, "name")), Value: v, Span: w.span(n)}, nil
 	case "var_stmt":
-		return w.varInner(n.NamedChild(0))
+		return w.varInner(firstSyntaxChild(n))
 	case "return_stmt":
 		return ir.Return{Span: w.span(n)}, nil
 	case "break_stmt":
@@ -298,9 +308,9 @@ func (w *treeWalker) stmt(n *gts.Node) (ir.Stmt, error) {
 		}
 		return ir.While{Cond: cond, Body: body, Span: w.span(n)}, nil
 	case "assign_stmt":
-		return w.assignInner(n.NamedChild(0))
+		return w.assignInner(firstSyntaxChild(n))
 	case "call_stmt":
-		e, err := w.expr(n.NamedChild(0))
+		e, err := w.expr(firstSyntaxChild(n))
 		if err != nil {
 			return nil, err
 		}
@@ -410,7 +420,7 @@ func (w *treeWalker) expr(n *gts.Node) (ir.Expr, error) {
 	switch w.Type(n) {
 	case "expression", "postfix_expression", "primary_expression":
 		// supertype wrapper materialized — unwrap to the concrete node
-		return w.expr(n.NamedChild(0))
+		return w.expr(firstSyntaxChild(n))
 	case "number":
 		return ir.Lit{Text: w.Text(n)}, nil
 	case "identifier":
@@ -420,7 +430,7 @@ func (w *treeWalker) expr(n *gts.Node) (ir.Expr, error) {
 		}
 		return ir.Name{Name: t}, nil
 	case "paren_expression":
-		return w.expr(n.NamedChild(0))
+		return w.expr(firstSyntaxChild(n))
 	case "binary_expression":
 		l, err := w.expr(w.Field(n, "left"))
 		if err != nil {
@@ -464,7 +474,11 @@ func (w *treeWalker) expr(n *gts.Node) (ir.Expr, error) {
 				continue
 			}
 			for j := 0; j < c.NamedChildCount(); j++ {
-				a, err := w.expr(c.NamedChild(j))
+				child := c.NamedChild(j)
+				if child.IsExtra() {
+					continue
+				}
+				a, err := w.expr(child)
 				if err != nil {
 					return nil, err
 				}
